@@ -8,6 +8,16 @@ const params = s.object({
     .optional(),
 });
 
+function getCity(address: Record<string, string> | undefined, fallbackName: string) {
+  return (
+    address?.city ??
+    address?.town ??
+    address?.village ??
+    address?.municipality ??
+    fallbackName
+  );
+}
+
 export default w.tool({
   name: "search-nominatim",
   description: "Search OpenStreetMap Nominatim for a place and return its coordinates",
@@ -18,6 +28,7 @@ export default w.tool({
     url.searchParams.set("q", params.query);
     url.searchParams.set("format", "json");
     url.searchParams.set("limit", String(limit));
+    url.searchParams.set("addressdetails", "1");
 
     const response = await fetch(url.toString(), {
       headers: {
@@ -49,18 +60,27 @@ export default w.tool({
     return {
       query: params.query,
       count: data.length,
-      results: data.map((place: any) => ({
-        name: place.name,
-        displayName: place.display_name,
-        latitude: Number(place.lat),
-        longitude: Number(place.lon),
-        boundingBox: place.boundingbox,
-        osmType: place.osm_type,
-        osmId: place.osm_id,
-        category: place.class,
-        type: place.type,
-        importance: place.importance,
-      })),
+      results: data.map((place: any) => {
+        const address = place.address;
+        const city = getCity(address, place.name);
+        const country = address?.country;
+
+        return {
+          name: place.name,
+          city,
+          country,
+          confirmationLabel: country ? `${city}, ${country}` : place.display_name,
+          displayName: place.display_name,
+          latitude: Number(place.lat),
+          longitude: Number(place.lon),
+          boundingBox: place.boundingbox,
+          osmType: place.osm_type,
+          osmId: place.osm_id,
+          category: place.class,
+          type: place.type,
+          importance: place.importance,
+        };
+      }),
     };
   },
 });
