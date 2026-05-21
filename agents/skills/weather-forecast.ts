@@ -3,7 +3,7 @@ import search_nominatim from "../../src/skills/weather-forecast/tools/search-nom
 import get_weather_forecast from "../../src/skills/weather-forecast/tools/get-weather-forecast";
 
 export default w.skill({
-	name: "Weather Forecast",
+	name: "weather_forecast",
 	description: "Sequential city validation and rain forecast workflow for travel planning",
 	prompt: "agents/skills/weather-forecast_prompt.md",
 	tools: [
