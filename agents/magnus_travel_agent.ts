@@ -1,4 +1,5 @@
 import { w } from "@wonderful/types/schema";
+import route_planning from "./skills/route-planning";
 import weather_forecast from "./skills/weather-forecast";
 
 export default w.agent({
@@ -7,5 +8,6 @@ export default w.agent({
 	prompt: "agents/magnus_travel_agent_prompt.md",
 	skills: [
 		weather_forecast,
+		route_planning,
 	],
 });
