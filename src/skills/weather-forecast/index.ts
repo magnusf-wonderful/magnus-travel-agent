@@ -3,7 +3,7 @@ import getWeatherForecast from "./tools/get-weather-forecast";
 import searchNominatim from "./tools/search-nominatim";
 
 export const weatherForecast = w.skill({
-  name: "weather-forecast",
+  name: "Weather Forecast",
   description: "Sequential city validation and rain forecast workflow for travel planning",
   prompt: "src/skills/weather-forecast/prompt.md",
   tools: [searchNominatim, getWeatherForecast],

@@ -7,7 +7,7 @@ Wonderful agent that answers travel weather questions by validating a city, fetc
 - Agent: `magnus_travel_agent`
 - Account: `src/account.ts`
 - Environment: `sandbox`
-- Skill: `weather-forecast`
+- Skill: `Weather Forecast`
 - Tools: `search-nominatim`, `get-weather-forecast`
 
 ## Validate Locally
@@ -45,4 +45,4 @@ Equivalent direct command:
 npx wonderful deploy agents magnus_travel_agent --account src/account.ts --env sandbox --yes
 ```
 
-Deploying the agent also deploys the referenced `weather-forecast` skill and its tools by default.
+Deploying the agent also deploys the referenced Weather Forecast skill and its tools by default.
