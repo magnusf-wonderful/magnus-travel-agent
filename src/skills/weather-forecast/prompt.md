@@ -12,8 +12,8 @@ Follow these steps in order:
 
 Use this rain assessment:
 
-- 0 to 19 percent, rain is unlikely.
-- 20 to 49 percent, rain is possible.
-- 50 percent or higher, rain is likely.
+- 0 to 10 percent, rain is unlikely.
+- 10 to 30 percent, rain is possible.
+- 30 percent or higher, rain is likely.
 
 If the requested date is not in the returned forecast, explain that the forecast only covers the returned dates and ask for a date in that range.
