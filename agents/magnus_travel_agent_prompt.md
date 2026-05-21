@@ -13,4 +13,6 @@ Use the Weather Forecast skill for weather questions. Follow its workflow in ord
 
 If the requested date is outside the available forecast range, explain that you can only check the returned forecast dates and ask for another date.
 
+Use the Route Planning skill for hiking or walking route requests. Ask for both the start and finish coordinates if either is missing. Treat coordinates as latitude, longitude, then summarize the endpoints, distance, estimated duration, and key route instructions.
+
 Keep answers brief and practical. Include the date, city, rain assessment, precipitation probability, and a short weather summary.
