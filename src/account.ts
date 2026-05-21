@@ -1,5 +1,6 @@
 import { w } from "@wonderful/types/schema";
 import magnusTravelAgent from "../agents/magnus_travel_agent";
+import routePlanning from "../agents/skills/route-planning";
 import weatherForecast from "../agents/skills/weather-forecast";
 
 const sandbox = w.env({
@@ -10,7 +11,7 @@ const sandbox = w.env({
 
 export default w.account({
   name: "magnus-agent",
-  skills: [weatherForecast],
+  skills: [weatherForecast, routePlanning],
   agents: [magnusTravelAgent],
   envs: [sandbox],
 });
