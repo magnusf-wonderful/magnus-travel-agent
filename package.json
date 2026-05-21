@@ -1,10 +1,14 @@
 {
-  "name": "stage3agent_2",
+  "name": "travel-agent",
   "version": "1.0.0",
-  "description": "",
+  "description": "Wonderful travel weather forecast agent",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "discover": "npx wonderful discover",
+    "build": "npx wonderful build --account src/account.ts --all",
+    "check": "npx wonderful discover && npx wonderful build --account src/account.ts --all",
+    "deploy:sandbox": "npx wonderful deploy agents magnus_travel_agent --account src/account.ts --env sandbox --yes",
+    "test": "npm run check"
   },
   "keywords": [],
   "author": "",
