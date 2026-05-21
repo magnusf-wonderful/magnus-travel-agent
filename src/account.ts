@@ -1,6 +1,6 @@
 import { w } from "@wonderful/types/schema";
 import magnusTravelAgent from "../agents/magnus_travel_agent";
-import weatherForecast from "../agents/skills/weather-forecast";
+import weatherForecast from "../agents/skills/weather_forecast";
 
 const sandbox = w.env({
   name: "sandbox",
