@@ -4,10 +4,11 @@
   "description": "Wonderful travel weather forecast agent",
   "main": "index.js",
   "scripts": {
-    "discover": "npx wonderful discover",
-    "build": "npx wonderful build --account src/account.ts --all",
-    "check": "npx wonderful discover && npx wonderful build --account src/account.ts --all",
-    "deploy:sandbox": "npx wonderful deploy agents magnus_travel_agent --account src/account.ts --env sandbox --yes",
+    "discover": "wonderful discover",
+    "build": "wonderful build --account src/account.ts --all",
+    "check": "wonderful discover && wonderful build --account src/account.ts --all",
+    "unit": "vitest run",
+    "deploy:sandbox": "wonderful deploy agents magnus_travel_agent --account src/account.ts --env sandbox --yes",
     "test": "npm run check"
   },
   "keywords": [],
