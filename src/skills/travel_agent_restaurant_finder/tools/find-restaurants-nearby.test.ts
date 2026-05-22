@@ -144,7 +144,7 @@ describe("find-restaurants-nearby helpers", () => {
     );
 
     expect(fetchMock).toHaveBeenCalledWith(
-      "https://overpass-api.de/api/interpreter",
+      "https://overpass.openstreetmap.fr/api/interpreter",
       expect.objectContaining({
         method: "POST",
         body: expect.stringContaining("data="),
@@ -152,8 +152,63 @@ describe("find-restaurants-nearby helpers", () => {
     );
     expect(result).toMatchObject({
       source: "api",
-      apiUrl: "https://overpass-api.de/api/interpreter",
+      apiUrl: "https://overpass.openstreetmap.fr/api/interpreter",
       elements: [{ id: 4 }],
+    });
+  });
+
+  it("falls back when the first Overpass endpoint returns no elements", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ elements: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ elements: [{ id: 5 }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await callOverpass(
+      {
+        globals: {
+          get: vi.fn((key) => {
+            if (key === "OVERPASS_API_URL") {
+              return "https://regional.example/api";
+            }
+            throw new Error(`Missing global ${key}`);
+          }),
+        },
+      },
+      "[out:json];node(1);out;",
+      10,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "https://regional.example/api",
+      expect.any(Object),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://overpass.openstreetmap.fr/api/interpreter",
+      expect.any(Object),
+    );
+    expect(result).toMatchObject({
+      source: "api",
+      apiUrl: "https://overpass.openstreetmap.fr/api/interpreter",
+      elements: [{ id: 5 }],
+      attemptedApiUrls: [
+        "https://regional.example/api",
+        "https://overpass.openstreetmap.fr/api/interpreter",
+        "https://overpass-api.de/api/interpreter",
+      ],
     });
   });
 });

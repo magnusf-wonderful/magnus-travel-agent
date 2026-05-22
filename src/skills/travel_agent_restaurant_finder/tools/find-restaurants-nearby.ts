@@ -7,7 +7,10 @@ const DEFAULT_LIMIT = 20;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 30;
 const DEFAULT_TIMEOUT_SECONDS = 10;
-const DEFAULT_OVERPASS_API_URL = "https://overpass-api.de/api/interpreter";
+const DEFAULT_OVERPASS_API_URLS = [
+  "https://overpass.openstreetmap.fr/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+];
 
 const params = s.object({
   latitude: s.number().describe("Center latitude"),
@@ -297,17 +300,42 @@ function formatThrownError(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-function getOverpassApiUrl(ctx: any) {
+function normalizeApiUrls(value: unknown) {
+  const values = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(",")
+      : [];
+
+  return values
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter(Boolean);
+}
+
+function uniqueUrls(urls: string[]) {
+  return Array.from(new Set(urls));
+}
+
+function getGlobal(ctx: any, name: string) {
   try {
-    const configured = ctx.globals.get("OVERPASS_API_URL");
-    if (typeof configured === "string" && configured.trim()) {
-      return configured.trim();
-    }
+    return ctx.globals.get(name);
   } catch {
-    // Missing globals are fine; use the public Overpass endpoint.
+    return undefined;
+  }
+}
+
+function getOverpassApiUrls(ctx: any) {
+  const configuredList = normalizeApiUrls(getGlobal(ctx, "OVERPASS_API_URLS"));
+  if (configuredList.length > 0) {
+    return uniqueUrls(configuredList);
   }
 
-  return DEFAULT_OVERPASS_API_URL;
+  const configured = normalizeApiUrls(getGlobal(ctx, "OVERPASS_API_URL"));
+  if (configured.length > 0) {
+    return uniqueUrls([...configured, ...DEFAULT_OVERPASS_API_URLS]);
+  }
+
+  return DEFAULT_OVERPASS_API_URLS;
 }
 
 function getOverpassErrorMessage(data: any, fallback: string) {
@@ -315,8 +343,7 @@ function getOverpassErrorMessage(data: any, fallback: string) {
   return typeof message === "string" && message.trim() ? message.trim() : fallback;
 }
 
-export async function callOverpass(ctx: any, query: string, timeoutSeconds: number) {
-  const apiUrl = getOverpassApiUrl(ctx);
+async function callOverpassUrl(apiUrl: string, query: string, timeoutSeconds: number) {
   const body = new URLSearchParams({ data: query }).toString();
   const controller =
     typeof AbortController !== "undefined" ? new AbortController() : undefined;
@@ -368,6 +395,38 @@ export async function callOverpass(ctx: any, query: string, timeoutSeconds: numb
   }
 }
 
+export async function callOverpass(ctx: any, query: string, timeoutSeconds: number) {
+  const apiUrls = getOverpassApiUrls(ctx);
+  let firstEmptyResult:
+    | { elements: OverpassElement[]; source: "api"; apiUrl: string }
+    | undefined;
+  const errors: string[] = [];
+
+  for (const apiUrl of apiUrls) {
+    const result = await callOverpassUrl(apiUrl, query, timeoutSeconds);
+
+    if ("error" in result) {
+      errors.push(`${apiUrl}: ${result.error}`);
+      continue;
+    }
+
+    if (result.elements.length > 0) {
+      return { ...result, attemptedApiUrls: apiUrls };
+    }
+
+    firstEmptyResult ??= result;
+  }
+
+  if (firstEmptyResult) {
+    return { ...firstEmptyResult, attemptedApiUrls: apiUrls };
+  }
+
+  return {
+    error: `Overpass request failed for all configured endpoints: ${errors.join("; ")}`,
+    attemptedApiUrls: apiUrls,
+  };
+}
+
 export default w.tool({
   name: "find-restaurants-nearby",
   description:
@@ -405,6 +464,7 @@ export default w.tool({
       query,
       source: overpass.source,
       apiUrl: overpass.apiUrl,
+      attemptedApiUrls: overpass.attemptedApiUrls,
       attribution:
         "Restaurant data from OpenStreetMap contributors via Overpass.",
     };
