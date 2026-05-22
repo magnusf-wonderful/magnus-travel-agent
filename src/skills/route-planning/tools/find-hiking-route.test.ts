@@ -253,4 +253,107 @@ describe("find-hiking-route", () => {
       },
     });
   });
+
+  it("accepts object-shaped OpenRouteService secret values", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          features: [
+            {
+              properties: {
+                summary: {
+                  distance: 1000,
+                  duration: 900,
+                },
+                segments: [],
+              },
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [11.576124, 48.137154],
+                  [11.605552, 48.164232],
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await runFindHikingRoute(
+      {
+        secrets: {
+          get: vi.fn((name) => {
+            if (name === "OPEN_ROUTE_SERVICE_KEY") {
+              return { value: "object-test-key" };
+            }
+            throw new Error(`Missing secret ${name}`);
+          }),
+        },
+      },
+      {
+        start: { latitude: 48.137154, longitude: 11.576124 },
+        finish: { latitude: 48.164232, longitude: 11.605552 },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.openrouteservice.org/v2/directions/foot-hiking/geojson",
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: "object-test-key",
+        }),
+      }),
+    );
+    expect(result).toMatchObject({
+      route: {
+        distanceMeters: 1000,
+        durationMinutes: 15,
+      },
+    });
+  });
+
+  it("logs secret lookup failures without assuming a local env file exists", async () => {
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await expect(
+      runFindHikingRoute(
+        {},
+        {
+          start: { latitude: 48.137154, longitude: 11.576124 },
+          finish: { latitude: 48.164232, longitude: 11.605552 },
+        },
+      ),
+    ).resolves.toEqual({
+      error:
+        "Missing OpenRouteService API key. In deployed environments, create a Wonderful secret named OPEN_ROUTE_SERVICE_KEY. For local .env runs, use WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY as the env var prefix.",
+    });
+
+    expect(consoleLog).toHaveBeenCalledWith(
+      "[find-hiking-route] Looking up OpenRouteService API key",
+      {
+        attemptedSecretNames: [
+          "OPEN_ROUTE_SERVICE_KEY",
+          "WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY",
+        ],
+      },
+    );
+    expect(consoleLog).toHaveBeenCalledWith(
+      "[find-hiking-route] Secret service is unavailable on context",
+      {
+        secretName: "OPEN_ROUTE_SERVICE_KEY",
+      },
+    );
+    expect(consoleLog).toHaveBeenCalledWith(
+      "[find-hiking-route] OpenRouteService API key was not found",
+      {
+        attemptedSecretNames: [
+          "OPEN_ROUTE_SERVICE_KEY",
+          "WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY",
+        ],
+      },
+    );
+  });
 });

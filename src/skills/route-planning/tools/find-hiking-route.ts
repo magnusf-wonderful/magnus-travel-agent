@@ -53,22 +53,102 @@ const OPEN_ROUTE_SERVICE_SECRET_NAMES = [
   "WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY",
 ];
 
+function formatThrownError(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function logDebug(message: string, details?: Record<string, unknown>) {
+  if (details) {
+    console.log(`[find-hiking-route] ${message}`, details);
+    return;
+  }
+
+  console.log(`[find-hiking-route] ${message}`);
+}
+
+function describeSecretValue(value: unknown) {
+  if (value === undefined) {
+    return "undefined";
+  }
+
+  if (value === null) {
+    return "null";
+  }
+
+  if (Array.isArray(value)) {
+    return "array";
+  }
+
+  return typeof value;
+}
+
+function normalizeSecretValue(value: unknown) {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    const candidateKeys = [
+      "value",
+      "key",
+      "apiKey",
+      "token",
+      "OPEN_ROUTE_SERVICE_KEY",
+      "WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY",
+    ];
+
+    for (const key of candidateKeys) {
+      const normalized = normalizeSecretValue(record[key]);
+      if (normalized) {
+        return normalized;
+      }
+    }
+  }
+
+  return undefined;
+}
+
 function getSecret(ctx: any, name: string) {
+  if (typeof ctx?.secrets?.get !== "function") {
+    logDebug("Secret service is unavailable on context", { secretName: name });
+    return undefined;
+  }
+
   try {
-    return ctx.secrets.get(name);
-  } catch {
+    const value = ctx.secrets.get(name);
+    logDebug("Secret lookup completed", {
+      secretName: name,
+      valueType: describeSecretValue(value),
+      hasUsableValue: Boolean(normalizeSecretValue(value)),
+    });
+    return value;
+  } catch (error) {
+    logDebug("Secret lookup threw", {
+      secretName: name,
+      error: formatThrownError(error),
+    });
     return undefined;
   }
 }
 
 function getOpenRouteServiceKey(ctx: any) {
+  logDebug("Looking up OpenRouteService API key", {
+    attemptedSecretNames: OPEN_ROUTE_SERVICE_SECRET_NAMES,
+  });
+
   for (const name of OPEN_ROUTE_SERVICE_SECRET_NAMES) {
-    const apiKey = getSecret(ctx, name);
-    if (typeof apiKey === "string" && apiKey.trim().length > 0) {
-      return apiKey.trim();
+    const apiKey = normalizeSecretValue(getSecret(ctx, name));
+    if (apiKey) {
+      logDebug("OpenRouteService API key found", { secretName: name });
+      return apiKey;
     }
   }
 
+  logDebug("OpenRouteService API key was not found", {
+    attemptedSecretNames: OPEN_ROUTE_SERVICE_SECRET_NAMES,
+  });
   return undefined;
 }
 
@@ -250,7 +330,7 @@ export async function runFindHikingRoute(ctx: any, params: FindHikingRouteParams
   if (!apiKey) {
     return {
       error:
-        "Missing OpenRouteService API key. Set the Wonderful secret OPEN_ROUTE_SERVICE_KEY, or WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY for local .env compatibility.",
+        "Missing OpenRouteService API key. In deployed environments, create a Wonderful secret named OPEN_ROUTE_SERVICE_KEY. For local .env runs, use WONDERFUL_SECRET_OPEN_ROUTE_SERVICE_KEY as the env var prefix.",
     };
   }
 
