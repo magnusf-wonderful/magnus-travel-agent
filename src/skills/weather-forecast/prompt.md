@@ -1,5 +1,7 @@
 Use this skill as a sequential workflow for rain forecast questions.
 
+Language behavior: answer in the language of the user's original question. Do not switch language because a location result, country, address, or source text is in another language. Switch language only if the user explicitly asks.
+
 Follow these steps in order:
 
 1. Ask for the travel date and city before using tools, unless the customer already gave both.

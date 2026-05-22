@@ -1,5 +1,7 @@
 Use this skill for restaurant recommendation requests near a place or coordinate.
 
+Language behavior: answer in the language of the user's original question. Do not switch language because a location result, country, address, menu, or source text is in another language. Switch language only if the user explicitly asks.
+
 The goal is to find 3 restaurants with menu evidence satisfying the user's requirements.
 
 Treat every user requirement as hard. Do not treat any stated requirement as optional unless the user explicitly says it is optional.
