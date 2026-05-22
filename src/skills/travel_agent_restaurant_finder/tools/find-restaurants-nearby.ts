@@ -7,7 +7,7 @@ const DEFAULT_LIMIT = 20;
 const MIN_LIMIT = 1;
 const MAX_LIMIT = 30;
 const DEFAULT_TIMEOUT_SECONDS = 10;
-const DEFAULT_OVERPASS_MCP_TOOL = "overpass-query";
+const DEFAULT_OVERPASS_API_URL = "https://overpass-api.de/api/interpreter";
 
 const params = s.object({
   latitude: s.number().describe("Center latitude"),
@@ -293,45 +293,85 @@ export function extractOverpassElements(response: any): OverpassElement[] | unde
   return undefined;
 }
 
-function getOverpassMcpToolName(ctx: any) {
+function formatThrownError(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function getOverpassApiUrl(ctx: any) {
   try {
-    const configured = ctx.globals.get("OVERPASS_MCP_TOOL");
+    const configured = ctx.globals.get("OVERPASS_API_URL");
     if (typeof configured === "string" && configured.trim()) {
       return configured.trim();
     }
   } catch {
-    // Missing globals are fine; use the conventional default.
+    // Missing globals are fine; use the public Overpass endpoint.
   }
 
-  return DEFAULT_OVERPASS_MCP_TOOL;
+  return DEFAULT_OVERPASS_API_URL;
 }
 
-async function callOverpassMcp(ctx: any, query: string, timeoutSeconds: number) {
-  if (typeof ctx?.tools?.call !== "function") {
+function getOverpassErrorMessage(data: any, fallback: string) {
+  const message = data?.remark ?? data?.error ?? data?.message;
+  return typeof message === "string" && message.trim() ? message.trim() : fallback;
+}
+
+export async function callOverpass(ctx: any, query: string, timeoutSeconds: number) {
+  const apiUrl = getOverpassApiUrl(ctx);
+  const body = new URLSearchParams({ data: query }).toString();
+  const controller =
+    typeof AbortController !== "undefined" ? new AbortController() : undefined;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), (timeoutSeconds + 5) * 1000)
+    : undefined;
+
+  try {
+    const response = await fetch(apiUrl, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "wonderful-travel-agent/1.0",
+      },
+      body,
+      signal: controller?.signal,
+    });
+    const text = await response.text();
+    const parsed = parseJsonText(text);
+
+    if (!response.ok) {
+      return {
+        error: getOverpassErrorMessage(
+          parsed,
+          `Overpass request failed with ${response.status} ${response.statusText}`,
+        ),
+        rawResponse: parsed ?? text.slice(0, 1000),
+      };
+    }
+
+    const elements = extractOverpassElements(parsed ?? { text });
+    if (!elements) {
+      return {
+        error: "Overpass returned an unexpected response.",
+        rawResponse: parsed ?? text.slice(0, 1000),
+      };
+    }
+
+    return { elements, source: "api" as const, apiUrl };
+  } catch (error) {
     return {
-      error:
-        "Overpass MCP is not available. Configure an MCP tool and set OVERPASS_MCP_TOOL if it is not named overpass-query.",
+      error: `Overpass request failed: ${formatThrownError(error)}`,
     };
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
   }
-
-  const toolName = getOverpassMcpToolName(ctx);
-  const response = await ctx.tools.call(toolName, { query, timeoutSeconds });
-  const elements = extractOverpassElements(response);
-
-  if (!elements) {
-    return {
-      error: `Overpass MCP tool "${toolName}" returned an unexpected response.`,
-      rawResponse: response,
-    };
-  }
-
-  return { elements, toolName };
 }
 
 export default w.tool({
   name: "find-restaurants-nearby",
   description:
-    "Find nearby restaurants from OpenStreetMap by querying Overpass through an MCP connector",
+    "Find nearby restaurants from OpenStreetMap by querying Overpass",
   params,
   handler: async (ctx, params) => {
     const normalized = normalizeRestaurantSearchParams(params);
@@ -340,11 +380,7 @@ export default w.tool({
     }
 
     const query = buildOverpassRestaurantQuery(normalized);
-    const overpass = await callOverpassMcp(
-      ctx,
-      query,
-      normalized.timeoutSeconds,
-    );
+    const overpass = await callOverpass(ctx, query, normalized.timeoutSeconds);
 
     if ("error" in overpass) {
       return overpass;
@@ -367,7 +403,8 @@ export default w.tool({
       count: restaurants.length,
       restaurants,
       query,
-      mcpTool: overpass.toolName,
+      source: overpass.source,
+      apiUrl: overpass.apiUrl,
       attribution:
         "Restaurant data from OpenStreetMap contributors via Overpass.",
     };

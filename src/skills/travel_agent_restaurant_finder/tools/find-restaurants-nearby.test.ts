@@ -1,12 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildOverpassRestaurantQuery,
+  callOverpass,
   extractOverpassElements,
   mapOverpassElementsToRestaurants,
   normalizeRestaurantSearchParams,
 } from "./find-restaurants-nearby";
 
 describe("find-restaurants-nearby helpers", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("builds an Overpass restaurant query for nodes, ways, and relations", () => {
     const query = buildOverpassRestaurantQuery({
       latitude: 52.52,
@@ -106,7 +112,7 @@ describe("find-restaurants-nearby helpers", () => {
     });
   });
 
-  it("extracts elements from common MCP response wrappers", () => {
+  it("extracts elements from common Overpass response wrappers", () => {
     expect(extractOverpassElements({ elements: [{ id: 1 }] })).toEqual([
       { id: 1 },
     ]);
@@ -118,5 +124,36 @@ describe("find-restaurants-nearby helpers", () => {
         content: [{ text: JSON.stringify({ elements: [{ id: 3 }] }) }],
       }),
     ).toEqual([{ id: 3 }]);
+  });
+
+  it("uses the direct Overpass API", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ elements: [{ id: 4 }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await callOverpass(
+      {
+        globals: { get: vi.fn(() => undefined) },
+      },
+      "[out:json];node(1);out;",
+      10,
+    );
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://overpass-api.de/api/interpreter",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining("data="),
+      }),
+    );
+    expect(result).toMatchObject({
+      source: "api",
+      apiUrl: "https://overpass-api.de/api/interpreter",
+      elements: [{ id: 4 }],
+    });
   });
 });
